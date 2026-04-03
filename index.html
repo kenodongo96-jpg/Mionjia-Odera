@@ -1,0 +1,169 @@
+<script>
+// 🔐 CONFIG
+const firebaseConfig = {
+   apiKey: "AIzaSyBixwPFIBt2dyDgXKzB6Qa3A6Wkk-YkPnM",
+
+  authDomain: "rsvp-app-eb0cd.firebaseapp.com",
+
+  projectId: "rsvp-app-eb0cd",
+
+  storageBucket: "rsvp-app-eb0cd.firebasestorage.app",
+
+  messagingSenderId: "403793393242",
+
+  appId: "1:403793393242:web:0498f2e2ebac41e7e7ca63",
+
+  measurementId: "G-WH6QVSWFJC"
+
+};
+
+firebase.initializeApp(firebaseConfig);
+
+const db = firebase.firestore();
+const auth = firebase.auth();
+
+// 🔐 YOUR EMAIL ONLY
+const HOST_EMAIL = "your@email.com";
+
+
+// ─────────────────────────────
+// LIVE TALLY (OPTIMIZED)
+// ─────────────────────────────
+db.collection("rsvps").onSnapshot(snapshot => {
+  let yes = 0, no = 0;
+
+  snapshot.forEach(doc => {
+    const d = doc.data();
+    if (d.attendance === "Yes") yes++;
+    else if (d.attendance === "No") no++;
+  });
+
+  const total = yes + no;
+
+  bumpNumber("tallyYes", yes);
+  bumpNumber("tallyNo", no);
+  bumpNumber("tallyTotal", total);
+
+  const pct = total ? Math.round((yes / total) * 100) : 0;
+  document.getElementById("progressFill").style.width = pct + "%";
+  document.getElementById("progressLabel").innerText =
+    total ? `${pct}% attending` : "No responses yet";
+});
+
+
+// ─────────────────────────────
+// FAST RSVP (FIXED)
+// ─────────────────────────────
+async function submitRSVP() {
+  const name = document.getElementById("name").value.trim();
+  const attendance = document.getElementById("attendance").value;
+  const adults = Number(document.getElementById("adults").value || 0);
+  const kids = Number(document.getElementById("kids").value || 0);
+
+  const btn = document.getElementById("submitBtn");
+  const msg = document.getElementById("message");
+
+  if (!name || !attendance) {
+    msg.style.color = "red";
+    msg.innerText = "Please fill all fields";
+    return;
+  }
+
+  // ⚡ INSTANT FEEDBACK
+  btn.disabled = true;
+  btn.innerText = "Saving...";
+  msg.innerText = "Submitting...";
+
+  // 🔊 POP SOUND immediately
+  if (attendance === "Yes") {
+    new Audio("https://www.soundjay.com/buttons/sounds/button-16.mp3").play();
+  }
+
+  // 🔥 SAVE IN BACKGROUND
+  try {
+    await db.collection("rsvps").add({
+      name,
+      attendance,
+      adults: attendance === "Yes" ? adults : 0,
+      kids: attendance === "Yes" ? kids : 0,
+      timestamp: firebase.firestore.FieldValue.serverTimestamp()
+    });
+
+    msg.style.color = "green";
+    msg.innerText = attendance === "Yes"
+      ? "🎉 Confirmed!"
+      : "Response saved";
+
+    btn.innerText = "Submitted ✓";
+
+  } catch (err) {
+    msg.style.color = "red";
+    msg.innerText = "Error, try again";
+
+    btn.disabled = false;
+    btn.innerText = "Confirm RSVP";
+  }
+}
+
+
+// ─────────────────────────────
+// HOST LOGIN (SECURED)
+// ─────────────────────────────
+function login() {
+  const email = document.getElementById("email").value;
+  const password = document.getElementById("password").value;
+
+  auth.signInWithEmailAndPassword(email, password)
+    .then(user => {
+      if (user.user.email !== HOST_EMAIL) {
+        alert("Not authorized");
+        auth.signOut();
+        return;
+      }
+
+      document.getElementById("hostDiv").style.display = "none";
+      document.getElementById("adminDiv").style.display = "block";
+      loadDashboard();
+    })
+    .catch(() => {
+      document.getElementById("loginError").innerText = "Wrong login";
+    });
+}
+
+
+// ─────────────────────────────
+// DASHBOARD (REALTIME)
+// ─────────────────────────────
+function loadDashboard() {
+  db.collection("rsvps").onSnapshot(snapshot => {
+    let yes = 0, no = 0, adults = 0, kids = 0;
+
+    snapshot.forEach(doc => {
+      const d = doc.data();
+
+      if (d.attendance === "Yes") {
+        yes++;
+        adults += d.adults || 0;
+        kids += d.kids || 0;
+      } else {
+        no++;
+      }
+    });
+
+    document.getElementById("dashYes").innerText = yes;
+    document.getElementById("dashNo").innerText = no;
+    document.getElementById("totalAdults").innerText = adults;
+    document.getElementById("totalKids").innerText = kids;
+    document.getElementById("totalGuests").innerText = adults + kids;
+  });
+}
+
+
+// ─────────────────────────────
+// LOGOUT
+// ─────────────────────────────
+function logout() {
+  auth.signOut();
+  location.reload();
+}
+</script>
